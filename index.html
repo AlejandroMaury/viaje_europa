@@ -43,6 +43,8 @@
   .msg{margin-top:8px;font-size:13px}
   .msg.err{color:var(--bad)} .msg.ok{color:var(--ok)}
   .dates{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+  td.leg select{width:100%;min-width:130px} td.leg .muted{display:block;font-size:12px;margin-top:2px;white-space:nowrap}
+  #destBody input[data-f=name]{min-width:95px}
   .dates label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
   .days{margin:0 0 12px;padding:8px 10px;border-radius:6px;font-size:14px;background:#f3f4f6}
   .days.ok{background:#ecfdf3;color:var(--ok)} .days.over{background:#fef2f2;color:var(--bad);font-weight:600} .days.under{background:#fffbeb;color:var(--warn)}
@@ -81,10 +83,11 @@
     <div id="destMsg" class="msg"></div>
 
     <table>
-      <thead><tr><th>#</th><th>Ciudad</th><th class="num">Noches</th><th>Fechas</th><th class="num">Km al siguiente</th><th></th></tr></thead>
+      <thead><tr><th>#</th><th>Ciudad</th><th class="num">Noches</th><th>Fechas</th><th>Transporte al siguiente</th><th></th></tr></thead>
       <tbody id="destBody"></tbody>
     </table>
     <p class="muted" id="routeInfo"></p>
+    <p class="muted" id="legInfo"></p>
     <div id="map"></div>
   </section>
 
@@ -154,7 +157,7 @@ document.getElementById("cityList").innerHTML = Object.keys(CITIES).sort().map(c
 // ---------- Estado ----------
 const KEY="viajeEuropa2p";
 let S = JSON.parse(localStorage.getItem(KEY)||"null") || {dests:[],items:[],trm:4500,startId:null,roundTrip:false};
-S.arrival=S.arrival||""; S.ret=S.ret||"";
+S.arrival=S.arrival||""; S.ret=S.ret||""; S.legs=S.legs||{};
 const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
 const uid=()=>Math.random().toString(36).slice(2,10);
 const $=id=>document.getElementById(id);
@@ -207,8 +210,9 @@ function initMap(){ if(typeof L==="undefined"){$("map").innerHTML='<p class="mut
 function drawMap(){ if(!map) return; layer.clearLayers(); const d=S.dests; if(!d.length) return;
   const lls=d.map(x=>x.ll);
   d.forEach((x,i)=>L.marker(x.ll).bindTooltip(`${i+1}. ${x.name}`,{permanent:true,direction:"top",offset:[-15,-10]}).addTo(layer));
-  const line=S.roundTrip&&lls.length>1?[...lls,lls[0]]:lls;
-  if(lls.length>1) L.polyline(line,{color:"#1d4ed8",weight:3}).addTo(layer);
+  for(let i=0;i<d.length;i++){const n=d[i+1]||(S.roundTrip&&d.length>1?d[0]:null); if(!n) continue;
+    const t=S.legs[legKey(d[i],n)];
+    L.polyline([d[i].ll,n.ll],{color:TCOLOR[t]||"#6b7280",weight:3,dashArray:t?null:"6 6"}).bindTooltip(t?`${TICON[t]} ${t}`:"Transporte sin definir").addTo(layer);}
   map.fitBounds(L.latLngBounds(lls).pad(0.25),{maxZoom:7});
 }
 // ---------- Fechas ----------
@@ -229,6 +233,13 @@ function renderDays(assigned){
 $("dArr").onchange=e=>{S.arrival=e.target.value;save();renderDests();renderSummary();};
 $("dRet").onchange=e=>{S.ret=e.target.value;save();renderDests();renderSummary();};
 
+// ---------- Transporte entre destinos ----------
+const TRANSPORTS=["Tren","Avión","Bus","Carro alquilado"];
+const TICON={"Tren":"🚆","Avión":"✈️","Bus":"🚌","Carro alquilado":"🚗","Sin definir":"…"};
+const TCOLOR={"Tren":"#15803d","Avión":"#7c3aed","Bus":"#b45309","Carro alquilado":"#0e7490"};
+const legKey=(a,b)=>[a.id,b.id].sort().join("|"); // mismo tramo en ambos sentidos
+const legOpts=v=>`<option value="">— Elegir —</option>`+TRANSPORTS.map(t=>`<option value="${t}" ${t===v?"selected":""}>${TICON[t]} ${t}</option>`).join("");
+
 function renderDests(){
   $("dArr").value=S.arrival; $("dRet").value=S.ret;
   const ret=parseD(S.ret); let cur=parseD(S.arrival);
@@ -245,11 +256,14 @@ function renderDests(){
       <td><input type="text" value="${esc(x.name)}" data-f="name"></td>
       <td class="num"><input type="number" min="0" value="${x.nights||0}" data-f="nights" style="width:70px"></td>
       <td class="dt" style="${ret!==null&&cur!==null&&cur+(+x.nights||0)*DAY>ret?"color:var(--bad);font-weight:600":""}">${cur===null?"":(()=>{const a=cur;cur+=(+x.nights||0)*DAY;return `${fmtD(a)} → ${fmtD(cur)}`;})()}</td>
-      <td class="num">${km?Math.round(km).toLocaleString("es-CO")+" km":""}</td>
+      <td class="leg">${nxt?`<select data-f="leg" data-to="${nxt.id}" title="De ${esc(x.name)} a ${esc(nxt.name)}">${legOpts(S.legs[legKey(x,nxt)])}</select><span class="muted">→ ${esc(nxt.name)} · ${Math.round(km).toLocaleString("es-CO")} km</span>`:'<span class="muted">Fin del recorrido</span>'}</td>
       <td style="white-space:nowrap"><button class="small" data-a="up" title="Subir">↑</button><button class="small" data-a="down" title="Bajar">↓</button><button class="small danger" data-a="del">Eliminar</button></td></tr>`;
   }).join("") || '<tr><td colspan="6" class="muted">Sin destinos aún.</td></tr>';
   renderDays(nights);
   $("routeInfo").textContent=d.length?`${d.length} destinos · ${nights} noches · ~${Math.round(total).toLocaleString("es-CO")} km en línea recta`:"";
+  const legs=d.map((x,i)=>{const n=d[i+1]||(S.roundTrip&&d.length>1?d[0]:null);return n?S.legs[legKey(x,n)]||"":null;}).filter(v=>v!==null);
+  const cnt={}; legs.forEach(v=>cnt[v||"Sin definir"]=(cnt[v||"Sin definir"]||0)+1);
+  $("legInfo").textContent=legs.length?"Trayectos: "+Object.entries(cnt).map(([k,v])=>`${TICON[k]||"•"} ${k} ${v}`).join(" · "):"";
   drawMap();
 }
 $("addDest").onclick=async()=>{
@@ -273,6 +287,7 @@ $("destBody").addEventListener("click",e=>{
 $("destBody").addEventListener("change",async e=>{
   const f=e.target.dataset.f; if(!f) return; const id=e.target.closest("tr").dataset.id; const x=S.dests.find(d=>d.id===id);
   if(f==="nights") x.nights=+e.target.value||0;
+  if(f==="leg"){const k=legKey(x,{id:e.target.dataset.to}); if(e.target.value) S.legs[k]=e.target.value; else delete S.legs[k];}
   if(f==="name"){const g=await geocode(e.target.value);
     if(!g){$("destMsg").className="msg err";$("destMsg").textContent=`No encontré “${e.target.value}”, se mantiene ${x.name}.`;}
     else {x.name=g.name;x.ll=g.ll;$("destMsg").textContent="";}}
@@ -346,7 +361,7 @@ function renderSummary(){
 $("exportBtn").onclick=()=>{const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"}));a.download="viaje-europa.json";a.click();};
 $("importFile").onchange=e=>{const f=e.target.files[0]; if(!f) return; const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result); if(!Array.isArray(d.dests)||!Array.isArray(d.items)) throw 0; S=d; S.arrival=S.arrival||""; S.ret=S.ret||"";save();renderAll();}
+  r.onload=()=>{try{const d=JSON.parse(r.result); if(!Array.isArray(d.dests)||!Array.isArray(d.items)) throw 0; S=d; S.arrival=S.arrival||""; S.ret=S.ret||""; S.legs=S.legs||{};save();renderAll();}
     catch{alert("Archivo no válido.");}}; r.readAsText(f);};
 $("resetBtn").onclick=()=>{ if(confirm("¿Borrar todos los destinos y el presupuesto?")){S={dests:[],items:[],trm:S.trm,startId:null,roundTrip:false,arrival:"",ret:""};save();renderAll();}};
 
