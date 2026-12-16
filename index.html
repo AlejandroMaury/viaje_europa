@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Viaje a Europa · 2 personas</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d4ed8">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Viaje Europa">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   :root{--bg:#f6f5f1;--card:#fff;--ink:#1f2328;--muted:#6b7280;--line:#e5e2da;--accent:#1d4ed8;--ok:#15803d;--warn:#b45309;--bad:#b91c1c}
@@ -51,6 +56,45 @@
   td.dt{font-size:13px;color:var(--muted);white-space:nowrap}
   footer{padding:0 24px 24px;color:var(--muted);font-size:13px}
   .full{grid-column:1/-1}
+  .add-grid{display:grid;grid-template-columns:2fr 1.3fr .8fr .9fr 1fr 1fr auto;gap:8px;margin-top:8px}
+  .add-grid input,.add-grid select{min-width:0;width:100%}
+  #itBody td{padding:5px 4px}
+  #itBody input[type=number]{min-width:80px}
+  .ref-note{display:block;font-size:11px;color:var(--muted);max-width:180px;white-space:normal;line-height:1.25;margin-top:2px}
+  .pos{color:var(--bad)} .neg{color:var(--ok)}
+  table.cat td,table.cat th{padding:6px 8px}
+  table.cat tfoot td{font-weight:650;border-top:2px solid var(--line)}
+  .tile.alert{border-color:#fecaca;background:#fef2f2} .tile.good{border-color:#bbf7d0;background:#f0fdf4}
+  dialog{border:1px solid var(--line);border-radius:10px;padding:16px;width:min(680px,94vw)}
+  dialog textarea{width:100%;height:45vh;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;padding:8px;border:1px solid var(--line);border-radius:6px}
+  dialog::backdrop{background:rgba(0,0,0,.35)}
+  nav.tabs{display:none}
+  /* ---------- Celular ---------- */
+  @media(max-width:700px){
+    body{font-size:16px}
+    header{padding:14px 14px 4px} header h1{font-size:19px}
+    main{padding:10px;gap:12px}
+    section{padding:12px}
+    nav.tabs{display:flex;position:sticky;top:0;z-index:1000;background:var(--bg);padding:8px 10px;gap:6px;border-bottom:1px solid var(--line)}
+    nav.tabs a{flex:1;text-align:center;padding:8px;border-radius:6px;background:#fff;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:14px}
+    section{scroll-margin-top:60px}
+    .add-grid{grid-template-columns:1fr 1fr}
+    .add-grid #itName{grid-column:1/-1}
+    .add-grid button{grid-column:1/-1}
+    table.cards thead{display:none}
+    table.cards,table.cards tbody,table.cards tr,table.cards td{display:block;width:100%}
+    table.cards tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:6px 8px;display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
+    table.cards td{border:0;padding:2px 0;text-align:left!important}
+    table.cards td[data-label]::before{content:attr(data-label);display:block;font-size:11px;color:var(--muted);text-transform:uppercase}
+    table.cards td.wide{grid-column:1/-1}
+    #destBody tr{grid-template-columns:auto 1fr 80px}
+    #destBody td.leg,#destBody td:last-child{grid-column:1/-1}
+    #destBody td.dt{grid-column:2/-1}
+    .summary{grid-template-columns:1fr 1fr}
+    .tile .v{font-size:17px}
+    table.cat{font-size:12px} table.cat td,table.cat th{padding:5px 4px;white-space:nowrap}
+    #map{height:240px}
+  }
 </style>
 </head>
 <body>
@@ -59,9 +103,10 @@
   <p>Los datos se guardan en este navegador (localStorage). Usa “Exportar” para respaldarlos.</p>
 </header>
 
+<nav class="tabs"><a href="#secDest">Destinos</a><a href="#secPpto">Presupuesto</a><a href="#secRes">Resumen</a></nav>
 <main>
   <!-- DESTINOS -->
-  <section>
+  <section id="secDest">
     <h2>Destinos</h2>
     <div class="dates">
       <label>Llegada a Madrid<input type="date" id="dArr"></label>
@@ -82,7 +127,7 @@
     </div>
     <div id="destMsg" class="msg"></div>
 
-    <table>
+    <table class="cards">
       <thead><tr><th>#</th><th>Ciudad</th><th class="num">Noches</th><th>Fechas</th><th>Transporte al siguiente</th><th></th></tr></thead>
       <tbody id="destBody"></tbody>
     </table>
@@ -92,40 +137,60 @@
   </section>
 
   <!-- PRESUPUESTO -->
-  <section>
+  <section id="secPpto">
     <h2>Presupuesto</h2>
     <div class="row">
       <label class="muted">TRM (COP por 1 EUR):</label>
-      <input type="number" id="trm" min="0" step="1" style="width:120px">
+      <input type="number" id="trm" min="0" step="1" style="width:120px" inputmode="decimal">
     </div>
-    <div class="row" style="margin-top:8px">
-      <input type="text" id="itName" placeholder="Ítem (ej. Vuelo Bogotá–Madrid)">
-      <input type="number" id="itCost" min="0" step="0.01" placeholder="Costo" style="width:110px">
+    <div class="add-grid">
+      <input type="text" id="itName" placeholder="Ítem (ej. Hotel París)">
+      <select id="itCat"></select>
       <select id="itCur"><option>EUR</option><option>COP</option></select>
       <select id="itPay"><option>TC</option><option>Ahorros</option><option>Cash</option></select>
+      <input type="number" id="itCost" min="0" step="0.01" placeholder="Ppto" inputmode="decimal">
+      <input type="number" id="itReal" min="0" step="0.01" placeholder="Real (si ya pagaste)" inputmode="decimal">
       <button class="primary" id="addItem">Agregar</button>
     </div>
     <div id="itMsg" class="msg"></div>
+    <p class="muted" style="margin:8px 0 0"><b>Ppto</b>: lo que tienes pensado · <b>Ref. web</b>: referencia de precios en internet (la cargas con “Importar ref. web”) · <b>Real</b>: lo que pagaste. Llenar “Real” marca el ítem como pagado.</p>
 
-    <table>
-      <thead><tr><th>Ítem</th><th class="num">Costo</th><th>Moneda</th><th>Pago</th><th title="Marcar cuando ya se gastó">Pagado</th><th class="num">EUR</th><th></th></tr></thead>
+    <table class="cards">
+      <thead><tr><th>Ítem</th><th>Categoría</th><th>Pago</th><th>Moneda</th><th class="num">Ppto</th><th class="num">Ref. web</th><th class="num">Real</th><th class="num">Desv. €</th><th></th></tr></thead>
       <tbody id="itBody"></tbody>
     </table>
+    <div class="row" style="margin-top:12px">
+      <button id="copyPlan">Copiar plan para validar</button>
+      <button id="importRefBtn">Importar ref. web</button>
+    </div>
   </section>
 
   <!-- RESUMEN -->
-  <section class="full">
+  <section class="full" id="secRes">
     <h2>Resumen</h2>
     <div class="summary" id="summary"></div>
+    <h3>Por categoría</h3>
+    <div style="overflow-x:auto"><table class="cat" id="catTable"></table></div>
     <h3>Por método de pago</h3>
     <div class="summary" id="byPay"></div>
     <div class="row" style="margin-top:16px">
-      <button id="exportBtn">Exportar JSON</button>
-      <label class="muted">Importar: <input type="file" id="importFile" accept=".json"></label>
+      <button id="exportBtn">Exportar respaldo (JSON)</button>
+      <label class="muted">Importar respaldo: <input type="file" id="importFile" accept=".json,application/json"></label>
       <button class="danger" id="resetBtn">Borrar todo</button>
     </div>
   </section>
 </main>
+
+<dialog id="dlg">
+  <h2 id="dlgTitle"></h2>
+  <p class="muted" id="dlgHelp"></p>
+  <textarea id="dlgText"></textarea>
+  <div id="dlgMsg" class="msg"></div>
+  <div class="row" style="margin-top:10px;justify-content:flex-end">
+    <button id="dlgAction" class="primary"></button>
+    <button id="dlgClose">Cerrar</button>
+  </div>
+</dialog>
 <footer>Ruta: distancia en línea recta entre ciudades (aprox.). Ciudades no incluidas en la lista se buscan en OpenStreetMap si hay internet.</footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -157,7 +222,17 @@ document.getElementById("cityList").innerHTML = Object.keys(CITIES).sort().map(c
 // ---------- Estado ----------
 const KEY="viajeEuropa2p";
 let S = JSON.parse(localStorage.getItem(KEY)||"null") || {dests:[],items:[],trm:4500,startId:null,roundTrip:false};
-S.arrival=S.arrival||""; S.ret=S.ret||""; S.legs=S.legs||{};
+function migrate(o){
+  o.arrival=o.arrival||""; o.ret=o.ret||""; o.legs=o.legs||{}; o.items=o.items||[]; o.dests=o.dests||[];
+  o.items.forEach(it=>{
+    if(it.cat===undefined) it.cat="Otros";
+    if(it.ref===undefined) it.ref=null;
+    if(it.real===undefined){ it.real=it.paid?+it.cost:null; }
+    delete it.paid;
+  });
+  return o;
+}
+migrate(S);
 const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
 const uid=()=>Math.random().toString(36).slice(2,10);
 const $=id=>document.getElementById(id);
@@ -308,62 +383,171 @@ $("optimize").onclick=()=>{
 };
 
 // ---------- Presupuesto ----------
-const toEUR=it=>it.cur==="EUR"?+it.cost:(S.trm>0?+it.cost/S.trm:0);
+const CATS=["Vuelos","Alojamiento","Transporte entre ciudades","Transporte local","Comida","Actividades","Seguro y trámites","Compras","Otros"];
+$("itCat").innerHTML=CATS.map(c=>`<option>${c}</option>`).join("");
+const num=v=>v===null||v===undefined||v===""?null:+v;
+const conv=(v,cur)=>v===null?0:(cur==="EUR"?v:(S.trm>0?v/S.trm:0));
+const E=(it,f)=>conv(num(it[f]),it.cur);           // valor del campo f en EUR (0 si vacío)
+const has=(it,f)=>num(it[f])!==null;
+const fmtSigned=n=>(n>0?"+":n<0?"−":"")+fmtEUR(Math.abs(n));
+const devCls=n=>n>0.005?"pos":n<-0.005?"neg":"";
+const opt=(arr,v)=>arr.map(c=>`<option ${c===v?"selected":""}>${c}</option>`).join("");
+const numInput=(it,f)=>`<input type="number" min="0" step="0.01" inputmode="decimal" value="${has(it,f)?it[f]:""}" data-f="${f}">`;
+
 function renderItems(){
   $("trm").value=S.trm;
-  $("itBody").innerHTML=S.items.map(it=>`<tr data-id="${it.id}">
-    <td><input type="text" value="${esc(it.name)}" data-f="name"></td>
-    <td class="num"><input type="number" min="0" step="0.01" value="${it.cost}" data-f="cost" style="width:100px"></td>
-    <td><select data-f="cur">${["EUR","COP"].map(c=>`<option ${c===it.cur?"selected":""}>${c}</option>`).join("")}</select></td>
-    <td><select data-f="pay">${["TC","Ahorros","Cash"].map(c=>`<option ${c===it.pay?"selected":""}>${c}</option>`).join("")}</select></td>
-    <td style="text-align:center"><input type="checkbox" data-f="paid" ${it.paid?"checked":""} style="width:auto"></td>
-    <td class="num">${fmtEUR(toEUR(it))}</td>
-    <td><button class="small danger" data-a="del">Eliminar</button></td></tr>`).join("")
-    || '<tr><td colspan="7" class="muted">Sin ítems aún.</td></tr>';
+  $("itBody").innerHTML=S.items.map(it=>{
+    const dev=has(it,"real")?E(it,"real")-E(it,"cost"):null;
+    return `<tr data-id="${it.id}">
+    <td class="wide" data-label="Ítem"><input type="text" value="${esc(it.name)}" data-f="name"></td>
+    <td data-label="Categoría"><select data-f="cat">${opt(CATS,it.cat)}</select></td>
+    <td data-label="Pago"><select data-f="pay">${opt(["TC","Ahorros","Cash"],it.pay)}</select></td>
+    <td data-label="Moneda"><select data-f="cur">${opt(["EUR","COP"],it.cur)}</select></td>
+    <td class="num" data-label="Ppto">${numInput(it,"cost")}</td>
+    <td class="num" data-label="Ref. web">${numInput(it,"ref")}${it.refNote?`<span class="ref-note">${esc(it.refNote)}</span>`:""}</td>
+    <td class="num" data-label="Real">${numInput(it,"real")}</td>
+    <td class="num ${dev===null?"":devCls(dev)}" data-label="Desv. real − ppto">${dev===null?'<span class="muted">—</span>':fmtSigned(dev)}</td>
+    <td><button class="small danger" data-a="del">Eliminar</button></td></tr>`;}).join("")
+    || '<tr><td colspan="9" class="muted wide">Sin ítems aún.</td></tr>';
 }
 $("addItem").onclick=()=>{
-  const name=$("itName").value.trim(),cost=parseFloat($("itCost").value);
-  if(!name||!(cost>=0)){$("itMsg").className="msg err";$("itMsg").textContent="Escribe el ítem y un costo válido.";return;}
-  S.items.push({id:uid(),name,cost,cur:$("itCur").value,pay:$("itPay").value,paid:false});
-  $("itName").value="";$("itCost").value="";$("itMsg").textContent="";save();renderItems();renderSummary();$("itName").focus();
+  const name=$("itName").value.trim(),cost=num($("itCost").value),real=num($("itReal").value);
+  if(!name||(cost===null&&real===null)||cost<0||real<0){$("itMsg").className="msg err";$("itMsg").textContent="Escribe el ítem y al menos el Ppto o el Real.";return;}
+  S.items.push({id:uid(),name,cat:$("itCat").value,cost,ref:null,real,cur:$("itCur").value,pay:$("itPay").value});
+  $("itName").value="";$("itCost").value="";$("itReal").value="";$("itMsg").textContent="";save();renderItems();renderSummary();$("itName").focus();
 };
-$("itCost").addEventListener("keydown",e=>{if(e.key==="Enter")$("addItem").click();});
+["itCost","itReal"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter")$("addItem").click();}));
 $("itBody").addEventListener("change",e=>{
   const f=e.target.dataset.f; if(!f) return; const it=S.items.find(x=>x.id===e.target.closest("tr").dataset.id);
-  it[f]=f==="paid"?e.target.checked:f==="cost"?(parseFloat(e.target.value)||0):e.target.value;
+  it[f]=["cost","ref","real"].includes(f)?num(e.target.value):e.target.value;
+  if(f==="ref") delete it.refNote;
   save();renderItems();renderSummary();
 });
 $("itBody").addEventListener("click",e=>{ if(e.target.dataset.a!=="del") return;
   S.items=S.items.filter(x=>x.id!==e.target.closest("tr").dataset.id); save();renderItems();renderSummary();});
 $("trm").addEventListener("input",e=>{S.trm=parseFloat(e.target.value)||0;save();renderItems();renderSummary();});
 
-function tile(k,eur,extra=""){return `<div class="tile"><div class="k">${k}</div><div class="v">${fmtEUR(eur)}</div><div class="s">${fmtCOP(eur*S.trm)}${extra}</div></div>`;}
+// ---------- Resumen ----------
+function tile(k,eur,extra="",cls="",signed=false){
+  const v=signed?fmtSigned(eur):fmtEUR(eur), c=signed?(eur<0?"−":eur>0?"+":"")+fmtCOP(Math.abs(eur)*S.trm):fmtCOP(eur*S.trm);
+  return `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${c}${extra}</div></div>`;}
+const sum=(its,fn)=>its.reduce((a,it)=>a+fn(it),0);
 function renderSummary(){
-  const total=S.items.reduce((s,it)=>s+toEUR(it),0);
-  const paid=S.items.filter(i=>i.paid).reduce((s,it)=>s+toEUR(it),0);
-  const tn=tripNights(), nights=tn>0?tn:S.dests.reduce((s,d)=>s+(+d.nights||0),0);
+  const I=S.items, ppto=sum(I,it=>E(it,"cost"));
+  const paidIts=I.filter(it=>has(it,"real")), pend=I.filter(it=>!has(it,"real"));
+  const real=sum(paidIts,it=>E(it,"real"));
+  const devPaid=real-sum(paidIts,it=>E(it,"cost"));
+  const proj=real+sum(pend,it=>E(it,"cost"));
+  const refIts=I.filter(it=>has(it,"ref")), refT=sum(refIts,it=>E(it,"ref"));
+  const both=refIts.filter(it=>has(it,"cost")), refBoth=sum(both,it=>E(it,"ref")), pptoRef=sum(both,it=>E(it,"cost"));
+  const missing=refIts.filter(it=>!has(it,"cost")), missT=sum(missing,it=>E(it,"ref"));
+  const tn=tripNights(), days=tn>0?tn+1:0;
+  const pct=(a,b)=>b?` (${a>=b?"+":"−"}${Math.abs(Math.round((a-b)/b*100))}%)`:"";
+  let refTile="";
+  if(refIts.length){
+    const far=both.length&&Math.abs(pptoRef-refBoth)>refBoth*0.15;
+    refTile=tile(`Ref. web (${refIts.length} ítems)`,refT,
+      (both.length?`<br>Comparables (${both.length}): tu ppto ${fmtEUR(pptoRef)} vs web ${fmtEUR(refBoth)}${pct(pptoRef,refBoth)}`:"")+
+      (missing.length?`<br>No están en tu ppto: ${missing.length} ítems · ${fmtEUR(missT)}`:""),
+      far||missing.length?"alert":"good");
+  }
   $("summary").innerHTML=
-    tile("Presupuesto total",total)+
-    tile("Gasto total invertido (pagado)",paid)+
-    tile("Pendiente por pagar",total-paid)+
-    tile("Por persona (total ÷ 2)",total/2)+
-    (nights?tile(`Por noche (${nights} noches)`,total/nights):"")+
-    (tn>0?tile(`Por día (${tn+1} días)`,total/(tn+1)):"");
+    tile("Presupuesto (ppto)",ppto)+refTile+
+    tile("Gasto total invertido (real)",real,`<br>${paidIts.length} de ${I.length} ítems pagados`)+
+    tile("Desviación en lo pagado",devPaid,`<br>${devPaid>0.005?"Gastaste más de lo previsto":devPaid<-0.005?"Gastaste menos de lo previsto":"Sin desviación"}`,devPaid>0.005?"alert":paidIts.length?"good":"",true)+
+    tile("Proyección final",proj,`<br>Real + ppto de lo pendiente${pct(proj,ppto)}`,proj>ppto*1.01?"alert":"")+
+    tile("Por persona (proyección ÷ 2)",proj/2)+
+    (days?tile(`Por día (${days} días)`,proj/days):"");
+  // por categoría
+  const rows=CATS.map(c=>{const its=I.filter(it=>it.cat===c); if(!its.length) return null;
+    const p=sum(its,it=>E(it,"cost")), rf=its.some(it=>has(it,"ref"))?sum(its,it=>E(it,"ref")):null;
+    const pi=its.filter(it=>has(it,"real")), r=pi.length?sum(pi,it=>E(it,"real")):null, dv=pi.length?r-sum(pi,it=>E(it,"cost")):null;
+    return {c,p,rf,r,dv};}).filter(Boolean);
+  const cell=v=>v===null?'<td class="num muted">—</td>':`<td class="num">${fmtEUR(v)}</td>`;
+  $("catTable").innerHTML=rows.length?`<thead><tr><th>Categoría</th><th class="num">Ppto</th><th class="num">Ref. web</th><th class="num">Real</th><th class="num">Desv.</th></tr></thead><tbody>`+
+    rows.map(x=>`<tr><td>${x.c}</td>${cell(x.p)}${cell(x.rf)}${cell(x.r)}<td class="num ${x.dv===null?"muted":devCls(x.dv)}">${x.dv===null?"—":fmtSigned(x.dv)}</td></tr>`).join("")+
+    `</tbody><tfoot><tr><td>Total</td>${cell(ppto)}${cell(refIts.length?refT:null)}${cell(paidIts.length?real:null)}<td class="num ${paidIts.length?devCls(devPaid):"muted"}">${paidIts.length?fmtSigned(devPaid):"—"}</td></tr></tfoot>`
+    :'<tbody><tr><td class="muted">Sin ítems aún.</td></tr></tbody>';
   $("byPay").innerHTML=["TC","Ahorros","Cash"].map(p=>{
-    const its=S.items.filter(i=>i.pay===p);
-    const t=its.reduce((s,it)=>s+toEUR(it),0), pd=its.filter(i=>i.paid).reduce((s,it)=>s+toEUR(it),0);
-    const pct=total?Math.round(t/total*100):0;
-    return tile(`${p} · ${pct}% del total`,t,`<br>Pagado: ${fmtEUR(pd)}`);
+    const its=I.filter(i=>i.pay===p), t=sum(its,it=>E(it,"cost")), r=sum(its.filter(it=>has(it,"real")),it=>E(it,"real"));
+    return tile(`${p} · real pagado`,r,`<br>Ppto: ${fmtEUR(t)}${ppto?` · ${Math.round(t/ppto*100)}% del ppto`:""}`);
   }).join("");
 }
 
-// ---------- Exportar / importar ----------
+// ---------- Diálogo (copiar plan / importar referencias) ----------
+let dlgAction=null;
+function openDlg(title,help,text,actionLabel,action,readonly){
+  $("dlgTitle").textContent=title;$("dlgHelp").textContent=help;$("dlgText").value=text;$("dlgText").readOnly=!!readonly;
+  $("dlgMsg").textContent="";$("dlgAction").textContent=actionLabel;dlgAction=action;$("dlg").showModal();
+}
+$("dlgClose").onclick=()=>$("dlg").close();
+$("dlgAction").onclick=()=>dlgAction&&dlgAction();
+
+function planText(){
+  const d=S.dests, tn=tripNights(); let cur=parseD(S.arrival);
+  const L=[];
+  L.push("PLAN VIAJE A EUROPA · 2 personas");
+  L.push(`Llegada a Madrid: ${S.arrival||"sin fecha"} · Regreso a Colombia: ${S.ret||"sin fecha"}${tn>0?` · ${tn} noches`:""}`);
+  L.push(`TRM: ${S.trm} COP por 1 EUR`);
+  L.push("");
+  L.push("RUTA (ciudad · noches · fechas · transporte al siguiente):");
+  d.forEach((x,i)=>{
+    const n=d[i+1]||(S.roundTrip&&d.length>1?d[0]:null);
+    let f=""; if(cur!==null){const a=cur;cur+=(+x.nights||0)*DAY;f=` · ${new Date(a).toISOString().slice(0,10)} → ${new Date(cur).toISOString().slice(0,10)}`;}
+    const leg=n?` · ${S.legs[legKey(x,n)]||"transporte sin definir"} a ${n.name} (~${Math.round(haversine(x.ll,n.ll))} km)`:"";
+    L.push(`${i+1}. ${x.name} · ${x.nights||0} noches${f}${leg}`);
+  });
+  L.push("");
+  L.push("PRESUPUESTO (id | categoría | ítem | ppto | moneda | pago | real):");
+  S.items.forEach(it=>L.push(`${it.id} | ${it.cat} | ${it.name} | ${has(it,"cost")?it.cost:"-"} | ${it.cur} | ${it.pay} | ${has(it,"real")?it.real:"-"}`));
+  L.push("");
+  L.push(`Total ppto: ${fmtEUR(sum(S.items,it=>E(it,"cost")))}`);
+  L.push("");
+  L.push("Pedido: valida estos costos contra precios actuales en internet para estas fechas y ciudades, señala lo que falte, y devuélveme el JSON de referencias para “Importar ref. web”.");
+  return L.join("\n");
+}
+$("copyPlan").onclick=async()=>{
+  const t=planText();
+  openDlg("Plan para validar","Copia este texto y pégalo en el chat con Claude.",t,"Copiar",async()=>{
+    try{await navigator.clipboard.writeText(t);$("dlgMsg").className="msg ok";$("dlgMsg").textContent="Copiado.";}
+    catch{$("dlgText").select();document.execCommand("copy");$("dlgMsg").className="msg ok";$("dlgMsg").textContent="Texto seleccionado: cópialo si no quedó copiado.";}
+  },true);
+};
+function applyRefs(data){
+  const list=Array.isArray(data)?data:data.refs;
+  if(!Array.isArray(list)) throw new Error("No encontré la lista “refs”.");
+  let upd=0,add=0;
+  list.forEach(r=>{
+    const v=num(r.ref); if(v===null||isNaN(v)) return;
+    const rcur=r.cur==="COP"?"COP":"EUR", note=r.nota||r.note||"";
+    const it=r.id&&S.items.find(x=>x.id===r.id);
+    if(it){ it.ref=it.cur===rcur?v:(it.cur==="EUR"?conv(v,rcur):v*S.trm); it.ref=Math.round(it.ref*100)/100; it.refNote=note; upd++; }
+    else { S.items.push({id:uid(),name:r.name||r.item||"Ítem sugerido",cat:CATS.includes(r.cat)?r.cat:"Otros",cost:null,ref:v,real:null,cur:rcur,pay:r.pay||"TC",refNote:note}); add++; }
+  });
+  return {upd,add};
+}
+$("importRefBtn").onclick=()=>{
+  openDlg("Importar referencias web","Pega aquí el JSON de referencias que te dio Claude.","","Importar",()=>{
+    try{const r=applyRefs(JSON.parse($("dlgText").value)); save();renderItems();renderSummary();
+      $("dlgMsg").className="msg ok";$("dlgMsg").textContent=`Listo: ${r.upd} ítems actualizados, ${r.add} ítems sugeridos agregados (sin ppto).`;}
+    catch(e){$("dlgMsg").className="msg err";$("dlgMsg").textContent="No pude leerlo: "+(e.message||"JSON no válido");}
+  },false);
+};
+
+// ---------- Respaldo ----------
 $("exportBtn").onclick=()=>{const a=document.createElement("a");
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"}));a.download="viaje-europa.json";a.click();};
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"}));a.download=`viaje-europa-${new Date().toISOString().slice(0,10)}.json`;a.click();};
 $("importFile").onchange=e=>{const f=e.target.files[0]; if(!f) return; const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result); if(!Array.isArray(d.dests)||!Array.isArray(d.items)) throw 0; S=d; S.arrival=S.arrival||""; S.ret=S.ret||""; S.legs=S.legs||{};save();renderAll();}
-    catch{alert("Archivo no válido.");}}; r.readAsText(f);};
-$("resetBtn").onclick=()=>{ if(confirm("¿Borrar todos los destinos y el presupuesto?")){S={dests:[],items:[],trm:S.trm,startId:null,roundTrip:false,arrival:"",ret:""};save();renderAll();}};
+  r.onload=()=>{try{const d=JSON.parse(r.result);
+      if(Array.isArray(d.refs)){applyRefs(d);save();renderAll();alert("Referencias web importadas.");return;}
+      if(!Array.isArray(d.dests)||!Array.isArray(d.items)) throw 0;
+      if(!confirm("Esto reemplaza todos los datos de este dispositivo por los del archivo. ¿Continuar?")) return;
+      S=migrate(d);save();renderAll();}
+    catch{alert("Archivo no válido.");} e.target.value="";}; r.readAsText(f);};
+$("resetBtn").onclick=()=>{ if(confirm("¿Borrar todos los destinos y el presupuesto?")){S=migrate({dests:[],items:[],trm:S.trm,startId:null,roundTrip:false});save();renderAll();}};
+
+// ---------- Uso sin conexión (app instalable) ----------
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
 
 function renderAll(){renderDests();renderItems();renderSummary();}
 initMap(); renderAll();
