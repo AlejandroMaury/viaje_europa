@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Viaje a Europa · 2 personas</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{--bg:#f6f5f1;--card:#fff;--ink:#1f2328;--muted:#6b7280;--line:#e5e2da;--accent:#1d4ed8;--ok:#15803d;--warn:#b45309;--bad:#b91c1c}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+  header{padding:20px 24px 8px}
+  header h1{margin:0;font-size:22px}
+  header p{margin:4px 0 0;color:var(--muted)}
+  main{display:grid;grid-template-columns:1fr 1.15fr;gap:16px;padding:16px 24px 32px}
+  @media(max-width:950px){main{grid-template-columns:1fr}}
+  section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+  h2{margin:0 0 12px;font-size:17px}
+  h3{margin:16px 0 8px;font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  input,select,button{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff}
+  input:focus,select:focus{outline:2px solid #bfdbfe;border-color:var(--accent)}
+  button{cursor:pointer;background:#f3f4f6}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.danger{color:var(--bad)}
+  button.small{padding:3px 8px;font-size:13px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .row > input[type=text]{flex:1;min-width:140px}
+  table{width:100%;border-collapse:collapse;margin-top:8px}
+  th,td{text-align:left;padding:6px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  td input,td select{width:100%;padding:4px 6px}
+  #itBody select{min-width:78px}
+  #itBody td.num{white-space:nowrap}
+  .badge{display:inline-block;min-width:22px;padding:1px 6px;border-radius:10px;background:#e0e7ff;color:#1e3a8a;font-size:12px;text-align:center;font-weight:600}
+  .muted{color:var(--muted);font-size:13px}
+  #map{height:300px;border-radius:8px;margin-top:12px;border:1px solid var(--line)}
+  .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px}
+  .tile{border:1px solid var(--line);border-radius:8px;padding:10px}
+  .tile .k{font-size:12px;color:var(--muted)}
+  .tile .v{font-size:19px;font-weight:650;font-variant-numeric:tabular-nums}
+  .tile .s{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .msg{margin-top:8px;font-size:13px}
+  .msg.err{color:var(--bad)} .msg.ok{color:var(--ok)}
+  footer{padding:0 24px 24px;color:var(--muted);font-size:13px}
+  .full{grid-column:1/-1}
+</style>
+</head>
+<body>
+<header>
+  <h1>Viaje a Europa · 2 personas</h1>
+  <p>Los datos se guardan en este navegador (localStorage). Usa “Exportar” para respaldarlos.</p>
+</header>
+
+<main>
+  <!-- DESTINOS -->
+  <section>
+    <h2>Destinos</h2>
+    <div class="row">
+      <input type="text" id="destName" list="cityList" placeholder="Ciudad (ej. París, Roma, Praga)">
+      <input type="number" id="destNights" min="0" value="2" style="width:80px" title="Noches">
+      <button class="primary" id="addDest">Agregar</button>
+    </div>
+    <datalist id="cityList"></datalist>
+    <div class="row" style="margin-top:8px">
+      <label class="muted">Ciudad de inicio:</label>
+      <select id="startSel"></select>
+      <label class="muted"><input type="checkbox" id="roundTrip"> Volver al inicio</label>
+      <button class="primary" id="optimize">Organizar ruta</button>
+    </div>
+    <div id="destMsg" class="msg"></div>
+
+    <table>
+      <thead><tr><th>#</th><th>Ciudad</th><th class="num">Noches</th><th class="num">Km al siguiente</th><th></th></tr></thead>
+      <tbody id="destBody"></tbody>
+    </table>
+    <p class="muted" id="routeInfo"></p>
+    <div id="map"></div>
+  </section>
+
+  <!-- PRESUPUESTO -->
+  <section>
+    <h2>Presupuesto</h2>
+    <div class="row">
+      <label class="muted">TRM (COP por 1 EUR):</label>
+      <input type="number" id="trm" min="0" step="1" style="width:120px">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="itName" placeholder="Ítem (ej. Vuelo Bogotá–Madrid)">
+      <input type="number" id="itCost" min="0" step="0.01" placeholder="Costo" style="width:110px">
+      <select id="itCur"><option>EUR</option><option>COP</option></select>
+      <select id="itPay"><option>TC</option><option>Ahorros</option><option>Cash</option></select>
+      <button class="primary" id="addItem">Agregar</button>
+    </div>
+    <div id="itMsg" class="msg"></div>
+
+    <table>
+      <thead><tr><th>Ítem</th><th class="num">Costo</th><th>Moneda</th><th>Pago</th><th title="Marcar cuando ya se gastó">Pagado</th><th class="num">EUR</th><th></th></tr></thead>
+      <tbody id="itBody"></tbody>
+    </table>
+  </section>
+
+  <!-- RESUMEN -->
+  <section class="full">
+    <h2>Resumen</h2>
+    <div class="summary" id="summary"></div>
+    <h3>Por método de pago</h3>
+    <div class="summary" id="byPay"></div>
+    <div class="row" style="margin-top:16px">
+      <button id="exportBtn">Exportar JSON</button>
+      <label class="muted">Importar: <input type="file" id="importFile" accept=".json"></label>
+      <button class="danger" id="resetBtn">Borrar todo</button>
+    </div>
+  </section>
+</main>
+<footer>Ruta: distancia en línea recta entre ciudades (aprox.). Ciudades no incluidas en la lista se buscan en OpenStreetMap si hay internet.</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ---------- Ciudades conocidas (lat, lng) ----------
+const CITIES = {
+ "Madrid":[40.4168,-3.7038],"Barcelona":[41.3874,2.1686],"Sevilla":[37.3891,-5.9845],"Valencia":[39.4699,-0.3763],"Granada":[37.1773,-3.5986],"Málaga":[36.7213,-4.4214],"Bilbao":[43.263,-2.935],"San Sebastián":[43.3183,-1.9812],
+ "Lisboa":[38.7223,-9.1393],"Oporto":[41.1579,-8.6291],
+ "París":[48.8566,2.3522],"Niza":[43.7102,7.262],"Lyon":[45.764,4.8357],"Marsella":[43.2965,5.3698],"Burdeos":[44.8378,-0.5792],"Estrasburgo":[48.5734,7.7521],
+ "Londres":[51.5072,-0.1276],"Edimburgo":[55.9533,-3.1883],"Dublín":[53.3498,-6.2603],
+ "Ámsterdam":[52.3676,4.9041],"Bruselas":[50.8503,4.3517],"Brujas":[51.2093,3.2247],"Luxemburgo":[49.6116,6.1319],
+ "Berlín":[52.52,13.405],"Múnich":[48.1351,11.582],"Frankfurt":[50.1109,8.6821],"Hamburgo":[53.5511,9.9937],"Colonia":[50.9375,6.9603],
+ "Zúrich":[47.3769,8.5417],"Ginebra":[46.2044,6.1432],"Lucerna":[47.0502,8.3093],"Interlaken":[46.6863,7.8632],
+ "Viena":[48.2082,16.3738],"Salzburgo":[47.8095,13.055],"Innsbruck":[47.2692,11.4041],
+ "Praga":[50.0755,14.4378],"Budapest":[47.4979,19.0402],"Cracovia":[50.0647,19.945],"Varsovia":[52.2297,21.0122],
+ "Roma":[41.9028,12.4964],"Florencia":[43.7696,11.2558],"Venecia":[45.4408,12.3155],"Milán":[45.4642,9.19],"Nápoles":[40.8518,14.2681],"Pisa":[43.7228,10.4017],"Bolonia":[44.4949,11.3426],"Verona":[45.4384,10.9916],"Cinque Terre":[44.1349,9.6847],"Amalfi":[40.634,14.6027],
+ "Atenas":[37.9838,23.7275],"Santorini":[36.3932,25.4615],"Mykonos":[37.4467,25.3289],
+ "Dubrovnik":[42.6507,18.0944],"Split":[43.5081,16.4402],"Zagreb":[45.815,15.9819],"Liubliana":[46.0569,14.5058],
+ "Copenhague":[55.6761,12.5683],"Estocolmo":[59.3293,18.0686],"Oslo":[59.9139,10.7522],"Helsinki":[60.1699,24.9384],"Reikiavik":[64.1466,-21.9426],
+ "Estambul":[41.0082,28.9784],"Mónaco":[43.7384,7.4246],"Bratislava":[48.1486,17.1077]
+};
+const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
+const CITY_IDX = {}; Object.entries(CITIES).forEach(([k,v])=>CITY_IDX[norm(k)]={name:k,ll:v});
+// alias en inglés comunes
+const ALIAS={paris:"París",rome:"Roma",london:"Londres",lisbon:"Lisboa",porto:"Oporto",florence:"Florencia",venice:"Venecia",milan:"Milán",naples:"Nápoles",prague:"Praga",vienna:"Viena",munich:"Múnich",berlin:"Berlín",amsterdam:"Ámsterdam",brussels:"Bruselas",bruges:"Brujas",athens:"Atenas",copenhagen:"Copenhague",stockholm:"Estocolmo",zurich:"Zúrich",geneva:"Ginebra",seville:"Sevilla",nice:"Niza",krakow:"Cracovia",warsaw:"Varsovia",dublin:"Dublín",edinburgh:"Edimburgo",istanbul:"Estambul",cologne:"Colonia",lucerne:"Lucerna",salzburg:"Salzburgo",ljubljana:"Liubliana",reykjavik:"Reikiavik"};
+Object.entries(ALIAS).forEach(([a,k])=>CITY_IDX[a]=CITY_IDX[norm(k)]);
+document.getElementById("cityList").innerHTML = Object.keys(CITIES).sort().map(c=>`<option value="${c}">`).join("");
+
+// ---------- Estado ----------
+const KEY="viajeEuropa2p";
+let S = JSON.parse(localStorage.getItem(KEY)||"null") || {dests:[],items:[],trm:4500,startId:null,roundTrip:false};
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtEUR=n=>"€ "+n.toLocaleString("es-CO",{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtCOP=n=>"$ "+Math.round(n).toLocaleString("es-CO");
+
+// ---------- Geo ----------
+function haversine(a,b){const R=6371,r=Math.PI/180;const dLa=(b[0]-a[0])*r,dLo=(b[1]-a[1])*r;
+  const h=Math.sin(dLa/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+async function geocode(name){
+  const k=CITY_IDX[norm(name)]; if(k) return {name:k.name,ll:k.ll};
+  try{
+    const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+encodeURIComponent(name),{headers:{"Accept-Language":"es"}});
+    const j=await r.json(); if(j.length) return {name:name.trim(),ll:[+j[0].lat,+j[0].lon]};
+  }catch(e){}
+  return null;
+}
+
+// ---------- Optimización de ruta ----------
+function pathLen(order,D,round){let s=0;for(let i=0;i<order.length-1;i++)s+=D[order[i]][order[i+1]];if(round&&order.length>1)s+=D[order[order.length-1]][order[0]];return s;}
+function optimizeRoute(pts,startIdx,round){
+  const n=pts.length; if(n<3) return startIdx===0?[...Array(n).keys()]:[startIdx,...[...Array(n).keys()].filter(i=>i!==startIdx)];
+  const D=pts.map(a=>pts.map(b=>haversine(a,b)));
+  const rest=[...Array(n).keys()].filter(i=>i!==startIdx);
+  if(n<=9){ // exacto: todas las permutaciones
+    let best=null,bestL=Infinity;
+    const perm=(arr,l)=>{ if(l===arr.length){const o=[startIdx,...arr],L=pathLen(o,D,round);if(L<bestL){bestL=L;best=o;}return;}
+      for(let i=l;i<arr.length;i++){[arr[l],arr[i]]=[arr[i],arr[l]];perm(arr,l+1);[arr[l],arr[i]]=[arr[i],arr[l]];}};
+    perm(rest,0); return best;
+  }
+  // heurística: vecino más cercano + 2-opt
+  let order=[startIdx],left=new Set(rest);
+  while(left.size){const c=order[order.length-1];let b=null,bd=Infinity;left.forEach(j=>{if(D[c][j]<bd){bd=D[c][j];b=j;}});order.push(b);left.delete(b);}
+  let improved=true;
+  while(improved){improved=false;
+    for(let i=1;i<n-1;i++)for(let k=i+1;k<n;k++){
+      const cand=[...order.slice(0,i),...order.slice(i,k+1).reverse(),...order.slice(k+1)];
+      if(pathLen(cand,D,round)+1e-9<pathLen(order,D,round)){order=cand;improved=true;}
+    }}
+  return order;
+}
+
+// ---------- Destinos UI ----------
+let map=null,layer=null;
+function initMap(){ if(typeof L==="undefined"){$("map").innerHTML='<p class="muted" style="padding:12px">Mapa no disponible sin internet.</p>';return;}
+  map=L.map("map").setView([48,10],4);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap"}).addTo(map);
+  layer=L.layerGroup().addTo(map);}
+function drawMap(){ if(!map) return; layer.clearLayers(); const d=S.dests; if(!d.length) return;
+  const lls=d.map(x=>x.ll);
+  d.forEach((x,i)=>L.marker(x.ll).bindTooltip(`${i+1}. ${x.name}`,{permanent:true,direction:"top",offset:[-15,-10]}).addTo(layer));
+  const line=S.roundTrip&&lls.length>1?[...lls,lls[0]]:lls;
+  if(lls.length>1) L.polyline(line,{color:"#1d4ed8",weight:3}).addTo(layer);
+  map.fitBounds(L.latLngBounds(lls).pad(0.25),{maxZoom:7});
+}
+function renderDests(){
+  const d=S.dests;
+  if(S.startId && !d.find(x=>x.id===S.startId)) S.startId=null;
+  $("startSel").innerHTML=d.length?d.map(x=>`<option value="${x.id}" ${x.id===S.startId?"selected":""}>${esc(x.name)}</option>`).join(""):'<option value="">—</option>';
+  $("roundTrip").checked=!!S.roundTrip;
+  let total=0,nights=0;
+  $("destBody").innerHTML=d.map((x,i)=>{
+    const nxt=d[i+1]||(S.roundTrip&&d.length>1?d[0]:null);
+    const km=nxt?haversine(x.ll,nxt.ll):null; if(km) total+=km; nights+=(+x.nights||0);
+    return `<tr data-id="${x.id}">
+      <td><span class="badge">${i+1}</span></td>
+      <td><input type="text" value="${esc(x.name)}" data-f="name"></td>
+      <td class="num"><input type="number" min="0" value="${x.nights||0}" data-f="nights" style="width:70px"></td>
+      <td class="num">${km?Math.round(km).toLocaleString("es-CO")+" km":""}</td>
+      <td style="white-space:nowrap"><button class="small" data-a="up" title="Subir">↑</button><button class="small" data-a="down" title="Bajar">↓</button><button class="small danger" data-a="del">Eliminar</button></td></tr>`;
+  }).join("") || '<tr><td colspan="5" class="muted">Sin destinos aún.</td></tr>';
+  $("routeInfo").textContent=d.length?`${d.length} destinos · ${nights} noches · ~${Math.round(total).toLocaleString("es-CO")} km en línea recta`:"";
+  drawMap();
+}
+$("addDest").onclick=async()=>{
+  const name=$("destName").value.trim(); if(!name) return;
+  $("destMsg").className="msg";$("destMsg").textContent="Buscando…";
+  const g=await geocode(name);
+  if(!g){$("destMsg").className="msg err";$("destMsg").textContent=`No encontré “${name}”. Revisa el nombre o la conexión.`;return;}
+  if(S.dests.some(x=>norm(x.name)===norm(g.name))){$("destMsg").className="msg err";$("destMsg").textContent=`${g.name} ya está en la lista.`;return;}
+  S.dests.push({id:uid(),name:g.name,ll:g.ll,nights:+$("destNights").value||0});
+  if(!S.startId) S.startId=S.dests[0].id;
+  $("destName").value="";$("destMsg").textContent="";save();renderDests();renderSummary();
+};
+$("destName").addEventListener("keydown",e=>{if(e.key==="Enter")$("addDest").click();});
+$("destBody").addEventListener("click",e=>{
+  const a=e.target.dataset.a; if(!a) return; const id=e.target.closest("tr").dataset.id; const i=S.dests.findIndex(x=>x.id===id);
+  if(a==="del") S.dests.splice(i,1);
+  if(a==="up"&&i>0) [S.dests[i-1],S.dests[i]]=[S.dests[i],S.dests[i-1]];
+  if(a==="down"&&i<S.dests.length-1) [S.dests[i+1],S.dests[i]]=[S.dests[i],S.dests[i+1]];
+  save();renderDests();renderSummary();
+});
+$("destBody").addEventListener("change",async e=>{
+  const f=e.target.dataset.f; if(!f) return; const id=e.target.closest("tr").dataset.id; const x=S.dests.find(d=>d.id===id);
+  if(f==="nights") x.nights=+e.target.value||0;
+  if(f==="name"){const g=await geocode(e.target.value);
+    if(!g){$("destMsg").className="msg err";$("destMsg").textContent=`No encontré “${e.target.value}”, se mantiene ${x.name}.`;}
+    else {x.name=g.name;x.ll=g.ll;$("destMsg").textContent="";}}
+  save();renderDests();renderSummary();
+});
+$("startSel").onchange=e=>{S.startId=e.target.value;save();};
+$("roundTrip").onchange=e=>{S.roundTrip=e.target.checked;save();renderDests();};
+$("optimize").onclick=()=>{
+  const d=S.dests; if(d.length<2){$("destMsg").className="msg err";$("destMsg").textContent="Agrega al menos 2 destinos.";return;}
+  const before=pathLen(d.map((_,i)=>i),d.map(a=>d.map(b=>haversine(a.ll,b.ll))),S.roundTrip);
+  const si=Math.max(0,d.findIndex(x=>x.id===S.startId));
+  const order=optimizeRoute(d.map(x=>x.ll),si,S.roundTrip);
+  S.dests=order.map(i=>d[i]);
+  const after=pathLen(S.dests.map((_,i)=>i),S.dests.map(a=>S.dests.map(b=>haversine(a.ll,b.ll))),S.roundTrip);
+  $("destMsg").className="msg ok";
+  $("destMsg").textContent=`Ruta organizada desde ${S.dests[0].name}: ${Math.round(after).toLocaleString("es-CO")} km (antes ${Math.round(before).toLocaleString("es-CO")} km).`;
+  save();renderDests();
+};
+
+// ---------- Presupuesto ----------
+const toEUR=it=>it.cur==="EUR"?+it.cost:(S.trm>0?+it.cost/S.trm:0);
+function renderItems(){
+  $("trm").value=S.trm;
+  $("itBody").innerHTML=S.items.map(it=>`<tr data-id="${it.id}">
+    <td><input type="text" value="${esc(it.name)}" data-f="name"></td>
+    <td class="num"><input type="number" min="0" step="0.01" value="${it.cost}" data-f="cost" style="width:100px"></td>
+    <td><select data-f="cur">${["EUR","COP"].map(c=>`<option ${c===it.cur?"selected":""}>${c}</option>`).join("")}</select></td>
+    <td><select data-f="pay">${["TC","Ahorros","Cash"].map(c=>`<option ${c===it.pay?"selected":""}>${c}</option>`).join("")}</select></td>
+    <td style="text-align:center"><input type="checkbox" data-f="paid" ${it.paid?"checked":""} style="width:auto"></td>
+    <td class="num">${fmtEUR(toEUR(it))}</td>
+    <td><button class="small danger" data-a="del">Eliminar</button></td></tr>`).join("")
+    || '<tr><td colspan="7" class="muted">Sin ítems aún.</td></tr>';
+}
+$("addItem").onclick=()=>{
+  const name=$("itName").value.trim(),cost=parseFloat($("itCost").value);
+  if(!name||!(cost>=0)){$("itMsg").className="msg err";$("itMsg").textContent="Escribe el ítem y un costo válido.";return;}
+  S.items.push({id:uid(),name,cost,cur:$("itCur").value,pay:$("itPay").value,paid:false});
+  $("itName").value="";$("itCost").value="";$("itMsg").textContent="";save();renderItems();renderSummary();$("itName").focus();
+};
+$("itCost").addEventListener("keydown",e=>{if(e.key==="Enter")$("addItem").click();});
+$("itBody").addEventListener("change",e=>{
+  const f=e.target.dataset.f; if(!f) return; const it=S.items.find(x=>x.id===e.target.closest("tr").dataset.id);
+  it[f]=f==="paid"?e.target.checked:f==="cost"?(parseFloat(e.target.value)||0):e.target.value;
+  save();renderItems();renderSummary();
+});
+$("itBody").addEventListener("click",e=>{ if(e.target.dataset.a!=="del") return;
+  S.items=S.items.filter(x=>x.id!==e.target.closest("tr").dataset.id); save();renderItems();renderSummary();});
+$("trm").addEventListener("input",e=>{S.trm=parseFloat(e.target.value)||0;save();renderItems();renderSummary();});
+
+function tile(k,eur,extra=""){return `<div class="tile"><div class="k">${k}</div><div class="v">${fmtEUR(eur)}</div><div class="s">${fmtCOP(eur*S.trm)}${extra}</div></div>`;}
+function renderSummary(){
+  const total=S.items.reduce((s,it)=>s+toEUR(it),0);
+  const paid=S.items.filter(i=>i.paid).reduce((s,it)=>s+toEUR(it),0);
+  const nights=S.dests.reduce((s,d)=>s+(+d.nights||0),0);
+  $("summary").innerHTML=
+    tile("Presupuesto total",total)+
+    tile("Gasto total invertido (pagado)",paid)+
+    tile("Pendiente por pagar",total-paid)+
+    tile("Por persona (total ÷ 2)",total/2)+
+    (nights?tile(`Por noche (${nights} noches)`,total/nights):"");
+  $("byPay").innerHTML=["TC","Ahorros","Cash"].map(p=>{
+    const its=S.items.filter(i=>i.pay===p);
+    const t=its.reduce((s,it)=>s+toEUR(it),0), pd=its.filter(i=>i.paid).reduce((s,it)=>s+toEUR(it),0);
+    const pct=total?Math.round(t/total*100):0;
+    return tile(`${p} · ${pct}% del total`,t,`<br>Pagado: ${fmtEUR(pd)}`);
+  }).join("");
+}
+
+// ---------- Exportar / importar ----------
+$("exportBtn").onclick=()=>{const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"}));a.download="viaje-europa.json";a.click();};
+$("importFile").onchange=e=>{const f=e.target.files[0]; if(!f) return; const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result); if(!Array.isArray(d.dests)||!Array.isArray(d.items)) throw 0; S=d;save();renderAll();}
+    catch{alert("Archivo no válido.");}}; r.readAsText(f);};
+$("resetBtn").onclick=()=>{ if(confirm("¿Borrar todos los destinos y el presupuesto?")){S={dests:[],items:[],trm:S.trm,startId:null,roundTrip:false};save();renderAll();}};
+
+function renderAll(){renderDests();renderItems();renderSummary();}
+initMap(); renderAll();
+</script>
+</body>
+</html>
